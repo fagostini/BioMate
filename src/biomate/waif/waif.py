@@ -435,6 +435,65 @@ def validate_table(table: polars.DataFrame) -> None:
         )
 
 
+def normalise_dataset_lengths(table: polars.DataFrame) -> polars.DataFrame:
+    """Bring each (Dataset, Lane) to a single index1 and index2 length.
+
+    A (Dataset, Lane) with mixed index lengths is trimmed to its shortest
+    index1 and index2; if any of its barcodes is single-index, index2 is
+    dropped. Counts of barcodes that collapse together are summed, as done
+    across datasets in ``intersect_lane_datasets``. One warning is logged per
+    affected (Dataset, Lane).
+    """
+    lengths = (
+        table.group_by(["Dataset", "Lane"])
+        .agg(
+            polars.col("index1").str.len_chars().min().alias("i1_min"),
+            polars.col("index2").str.len_chars().min().alias("i2_min"),
+            (
+                (polars.col("index1").str.len_chars().n_unique() > 1)
+                | (polars.col("index2").str.len_chars().n_unique() > 1)
+            ).alias("mixed"),
+        )
+        .filter("mixed")
+        .sort(["Lane", "Dataset"])
+    )
+    if lengths.is_empty():
+        return table
+    for ds, lane, i1, i2 in lengths.select(
+        "Dataset", "Lane", "i1_min", "i2_min"
+    ).iter_rows():
+        logging.warning(
+            f"Dataset {ds}, lane {lane} has mixed index lengths; "
+            f"trimming to {i1}+{i2} and summing the collapsed counts"
+        )
+    columns = table.columns
+    return (
+        table.join(
+            lengths.select("Dataset", "Lane", "i1_min", "i2_min"),
+            on=["Dataset", "Lane"],
+            how="left",
+        )
+        .with_columns(
+            polars.col("index1").str.slice(
+                0, polars.col("i1_min").fill_null(polars.col("index1").str.len_chars())
+            ),
+            polars.col("index2").str.slice(
+                0, polars.col("i2_min").fill_null(polars.col("index2").str.len_chars())
+            ),
+        )
+        .with_columns(
+            polars.when(polars.col("index2") == "")
+            .then(polars.col("index1"))
+            .otherwise(polars.concat_str("index1", "index2", separator=INDEX_SEP))
+            .alias("Barcode")
+        )
+        .with_columns(polars.col("Barcode").str.len_chars().alias("Barcode_len"))
+        .group_by(["Lane", "Dataset", "Barcode", "index1", "index2", "Barcode_len"])
+        .agg(polars.sum("Count").alias("Count"))
+        .select(columns)
+    )
+
+
 def find_shared_lanes(table: polars.DataFrame) -> list[int]:
     """Return the lanes that appear in more than one dataset."""
     return (
@@ -651,7 +710,9 @@ def shared_undetermined(
 ) -> polars.DataFrame:
     """Barcodes undetermined in every dataset of each lane in ``lanes_to_filter``."""
     table = (
-        table.filter(polars.col("Lane").is_in(lanes_to_filter))
+        normalise_dataset_lengths(
+            table.filter(polars.col("Lane").is_in(lanes_to_filter))
+        )
         # Longer barcodes first: combined with unique(maintain_order=True) this
         # makes the longest-index dataset the hub (the truncated side).
         .sort(["Lane", "Barcode_len", "Dataset"], descending=[False, True, False])
