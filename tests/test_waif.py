@@ -309,20 +309,21 @@ class TestStatsJsonMode:
         assert out["Barcode"].to_list() == ["AAAAAAAAAA"]
         assert out["Count"].to_list() == [200]  # round_up_10(mean(200, 100, 300))
 
-    def test_mixed_single_dual_within_one_dataset_is_an_error(
+    def test_mixed_single_dual_within_one_dataset_is_normalised(
         self, tmp_path: Path
     ) -> None:
-        """A single (Dataset, Lane) must be all-single or all-dual; mixing the
-        two within one dataset is an error."""
+        """Single and dual index within one (Dataset, Lane): index2 is dropped
+        for that dataset and the collapsed counts are summed."""
         write_flowcell(
             tmp_path,
             {
-                "D0": {1: {"AAAA+BBBB": 10, "CCCC": 10}},
-                "D1": {1: {"AAAA": 10}},
+                "D0": {1: {"AAAA+BBBB": 10, "AAAA": 30, "CCCC": 10}},
+                "D1": {1: {"AAAA": 20}},
             },
         )
-        with pytest.raises(ValueError, match="one i1/i2 index length"):
-            run_main(tmp_path, tmp_path / "out.csv")
+        out = run_main(tmp_path, tmp_path / "out.csv")
+        assert out["Barcode"].to_list() == ["AAAA"]
+        assert out["Count"].to_list() == [30]  # round_up_10(mean(10 + 30, 20))
 
     def test_no_shared_lanes_empty_output(self, tmp_path: Path) -> None:
         """Lanes that are not shared between datasets yield an empty CSV."""
@@ -354,19 +355,27 @@ class TestStatsJsonMode:
         with pytest.raises(ValueError, match="empty index1"):
             run_main(tmp_path, tmp_path / "out.csv")
 
-    def test_mixed_index_lengths_in_one_dataset_is_an_error(
+    def test_mixed_index_lengths_in_one_dataset_is_normalised(
         self, tmp_path: Path
     ) -> None:
-        """Mixed index lengths within one (Dataset, Lane) raise ValueError."""
+        """Mixed index lengths within one (Dataset, Lane) are trimmed to the
+        shortest and the collapsed counts are summed."""
         write_flowcell(
             tmp_path,
             {
-                "D0": {1: {"AAAA+AAAA": 10, "GGGGGGGGGG+AAAA": 10}},
+                "D0": {
+                    1: {
+                        "AAAA+AAAA": 10,
+                        "AAAAGGGGGG+AAAA": 10,
+                        "GGGGGGGGGG+AAAA": 10,
+                    }
+                },
                 "D1": {1: {"AAAA+AAAA": 10}},
             },
         )
-        with pytest.raises(ValueError, match="one i1/i2 index length"):
-            run_main(tmp_path, tmp_path / "out.csv")
+        out = run_main(tmp_path, tmp_path / "out.csv")
+        assert out["Barcode"].to_list() == ["AAAA+AAAA"]
+        assert out["Count"].to_list() == [20]  # round_up_10(mean(10 + 10, 10))
 
     def test_missing_unknown_barcodes_skipped(self, tmp_path: Path) -> None:
         """A Stats.json without UnknownBarcodes is skipped with a warning."""

@@ -101,7 +101,7 @@ The second command counts the undetermined FASTQ headers exactly, using the give
 
 - The reported count is an estimate: it is the mean of the per-dataset counts rounded up to a multiple of 10, with a single rounding applied at the end.
 - Datasets may be dual-index (`index1+index2`) or single-index (`index1` only). When every dataset of a lane is dual-index the intersection is computed on both indexes; as soon as a single-index dataset joins, the comparison drops to index1 only (the longer index1 is trimmed to the shorter) and the result is reported in the single-index form.
-- A (Dataset, Lane) must be uniformly single- or dual-index; mixing the two within one dataset is a data error and aborts the run.
+- A (Dataset, Lane) with mixed index lengths (including single- and dual-index barcodes together) is first trimmed to its shortest index1 and index2 (index2 is dropped if any barcode is single-index), and the counts of barcodes that collapse together are summed. A warning is logged for each such (Dataset, Lane).
 - Two datasets with equal total index length but crossed per-index lengths (e.g. 10+8 vs 8+10) can leave one index untruncated, in which case that lane's intersection comes out empty.
 - `--block-cache` is only supported on Linux (it relies on `os.fork`); on other platforms the argument is rejected.
 - The [web interface](web-interface.md) runs each tool without a timeout and shows the output only when the run finishes; long exact-mode runs are easier to follow from the command line.
