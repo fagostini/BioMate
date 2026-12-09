@@ -206,3 +206,7 @@ docs/todo/
 # Local benchmark output and test data archives
 bench_out/
 DemuxCasesData.tar.gz
+
+# Local run outputs and presentation slides
+results/
+slides/
