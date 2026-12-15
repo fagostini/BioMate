@@ -42,7 +42,7 @@ RUN pip install build
 # Install BioMate package from local source
 COPY . /app
 WORKDIR /app
-RUN pip install .
+RUN pip install ".[interop]"
 COPY --from=kernels /wheels /tmp/wheels
 RUN pip install /tmp/wheels/*.whl && rm -r /tmp/wheels
 
