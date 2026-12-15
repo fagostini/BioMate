@@ -6,7 +6,7 @@ From: ubuntu:24.04
     NOW=`date`
     echo "export NOW=\"${NOW}\"" >> $SINGULARITY_ENVIRONMENT
     rm -rf /var/lib/apt/lists/*
-    python3 -m pip install --break-system-packages /mnt
+    python3 -m pip install --break-system-packages "/mnt[interop]"
     # Optional Rust kernels (biomate_kernels: nspector and index --engine rust).
     # Toolchain and build files live in /tmp and are removed afterwards; the
     # target dir is moved off /mnt so the bound source tree stays untouched.
