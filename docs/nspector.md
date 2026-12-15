@@ -26,6 +26,27 @@ biomate nspector \
     --output ./nspector_results
 ```
 
+### Singularity
+
+The Singularity image (`make singularity` builds `singularity.sif`) includes BioMate, the Rust engine and the `interop` extra, but no sequencing data.
+Mount the run folder into the container with `--bind` when you run it.
+Mount the whole run folder once: it gives the container both the FASTQ files and `InterOp/`.
+
+```bash
+mkdir -p /path/to/nspector_results
+singularity run \
+    --bind /path/to/RUN_FOLDER:/run:ro \
+    --bind /path/to/nspector_results:/out \
+    singularity.sif nspector --input /run/Demultiplexing --run-folder /run --output /out --threads 8
+```
+
+- Paths after `nspector` are paths inside the container (`/run`, `/out`), not on the host.
+- `:ro` mounts the run folder read-only. The output folder must exist and be writable.
+- Leave out `--run-folder /run` to skip the InterOp metrics, or when the run folder has no `InterOp/TileMetricsOut.bin`.
+- If the FASTQ files are stored outside the run folder, bind that folder too (for example `--bind /path/to/fastqs:/data:ro`) and pass `--input /data`.
+- Add `--contain` to keep the host home and working directory out of the container, so it sees only the folders you bind.
+- The container prints the image build date and its arguments before nspector starts.
+
 ## Options
 
 - `--input`: one or more FASTQ files (`.fastq`, `.fq`, optionally gzipped) and/or directories to search recursively. A file found twice is scanned once. Required.
